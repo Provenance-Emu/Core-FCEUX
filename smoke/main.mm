@@ -111,6 +111,7 @@ static std::vector<uint8_t> nes_rom() {
 struct Frame {
     std::vector<uint8> video;
     std::vector<int32> sound;
+    std::vector<uint8> ram;
 };
 
 static Frame emulate() {
@@ -123,6 +124,7 @@ static Frame emulate() {
     frame.video.assign(video, video + 256 * 240);
     if (samples < 0 || (samples > 0 && !sound)) fail(4, "bad audio buffer");
     if (samples > 0) frame.sound.assign(sound, sound + samples);
+    frame.ram.assign(RAM, RAM + 0x800);
     return frame;
 }
 
@@ -159,7 +161,7 @@ int main() {
     const int32 hi = *std::max_element(frame.sound.begin(), frame.sound.end());
     if (hi - lo < 1000) fail(7, "pulse 1 is silent");
 
-    // A state saved now must replay the next frames' video and RAM exactly. Audio
+    // A state saved now must replay the next frames' video and RAM exactly, frame by frame. Audio
     // is left out: FCEUX states don't carry the sound filter's buffered samples.
     std::vector<uint8> state;
     {
@@ -169,9 +171,9 @@ int main() {
     if (state.empty()) fail(8, "the save state is empty");
     const std::vector<uint8> saved_ram(RAM, RAM + 0x800);
     std::vector<Frame> expected;
-    std::vector<uint8> ram;
     for (int i = 0; i < 10; i++) expected.push_back(emulate());
-    ram.assign(RAM, RAM + 0x800);
+    if (std::none_of(expected.begin(), expected.end(), [&](const Frame &f) { return f.ram[0] != saved_ram[0]; }))
+        fail(14, "the program's counter at $00 never changed");
     // Change the backdrop and a RAM byte behind the program's back, so the checks
     // below show whether loading the state restores palette RAM and work RAM.
     PALRAM[0] = 0x0F;
@@ -185,8 +187,8 @@ int main() {
     for (int i = 0; i < 10; i++) {
         const Frame replay = emulate();
         if (replay.video != expected[i].video) fail(12, "replayed video differs");
+        if (replay.ram != expected[i].ram) fail(13, "replayed RAM differs");
     }
-    if (memcmp(ram.data(), RAM, 0x800) != 0) fail(13, "replayed RAM differs");
 
     FCEUI_CloseGame();
     FCEUI_Kill();
