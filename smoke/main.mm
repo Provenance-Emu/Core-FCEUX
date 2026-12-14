@@ -121,6 +121,7 @@ static Frame emulate() {
     if (!video) fail(4, "no video buffer");
     Frame frame;
     frame.video.assign(video, video + 256 * 240);
+    if (samples < 0 || (samples > 0 && !sound)) fail(4, "bad audio buffer");
     if (samples > 0) frame.sound.assign(sound, sound + samples);
     return frame;
 }
@@ -166,20 +167,21 @@ int main() {
         if (!FCEUSS_SaveMS(&out, 0)) fail(8, "FCEUSS_SaveMS failed");
     }
     if (state.empty()) fail(8, "the save state is empty");
+    const std::vector<uint8> saved_ram(RAM, RAM + 0x800);
     std::vector<Frame> expected;
     std::vector<uint8> ram;
     for (int i = 0; i < 10; i++) expected.push_back(emulate());
     ram.assign(RAM, RAM + 0x800);
-    const uint8 counter = RAM[0];
-    // Change the backdrop behind the program's back, so the replay below shows
-    // whether loading the state restores palette RAM.
+    // Change the backdrop and a RAM byte behind the program's back, so the checks
+    // below show whether loading the state restores palette RAM and work RAM.
     PALRAM[0] = 0x0F;
+    RAM[0x10] = ~saved_ram[0x10];
     if (emulate().video == expected.back().video) fail(10, "changing palette RAM did not change the picture");
     {
         EMUFILE_MEMORY in(&state);
         if (!FCEUSS_LoadFP(&in, SSLOADPARAM_NOBACKUP)) fail(9, "FCEUSS_LoadFP failed");
     }
-    if (RAM[0] == counter) fail(11, "loading the state did not restore RAM");
+    if (memcmp(saved_ram.data(), RAM, 0x800) != 0) fail(11, "loading the state did not restore RAM");
     for (int i = 0; i < 10; i++) {
         const Frame replay = emulate();
         if (replay.video != expected[i].video) fail(12, "replayed video differs");
