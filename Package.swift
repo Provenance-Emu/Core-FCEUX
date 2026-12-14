@@ -11,8 +11,8 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "libfceux",
-            url: "https://github.com/Provenance-Emu/Core-FCEUX/releases/download/v0.1.0/libfceux.xcframework.zip",
-            checksum: "0000000000000000000000000000000000000000000000000000000000000000"
+            url: "https://github.com/Provenance-Emu/Core-FCEUX/releases/download/v0.1.1/libfceux.xcframework.zip",
+            checksum: "8895eccdb6a5c5a32dba05b2befaa33b9a1403a8cc29d26a6a22a517c3366e69"
         )
     ]
 )
