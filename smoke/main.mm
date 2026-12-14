@@ -14,6 +14,9 @@
 #include <vector>
 #include <unistd.h>
 
+// Palette RAM, from the engine's ppu.cpp; its header (debug.h) is not exported.
+extern uint8 PALRAM[0x20];
+
 // The driver side of the API; Provenance's bridge implements these.
 bool turbo = false;
 bool swapDuty = false;
@@ -150,6 +153,7 @@ int main() {
     const long backdrop = std::count_if(frame.video.begin(), frame.video.end(), [](uint8 p) { return (p & 0x3F) == 0x21; });
     if (backdrop != 256 * 240) fail(5, "the backdrop is not colour $21");
     if (total < 47000 || total > 49000) fail(6, "60 frames are not about one second of 48 kHz audio");
+    if (frame.sound.empty()) fail(7, "the last frame has no audio");
     const int32 lo = *std::min_element(frame.sound.begin(), frame.sound.end());
     const int32 hi = *std::max_element(frame.sound.begin(), frame.sound.end());
     if (hi - lo < 1000) fail(7, "pulse 1 is silent");
@@ -167,16 +171,20 @@ int main() {
     for (int i = 0; i < 10; i++) expected.push_back(emulate());
     ram.assign(RAM, RAM + 0x800);
     const uint8 counter = RAM[0];
+    // Change the backdrop behind the program's back, so the replay below shows
+    // whether loading the state restores palette RAM.
+    PALRAM[0] = 0x0F;
+    if (emulate().video == expected.back().video) fail(10, "changing palette RAM did not change the picture");
     {
         EMUFILE_MEMORY in(&state);
         if (!FCEUSS_LoadFP(&in, SSLOADPARAM_NOBACKUP)) fail(9, "FCEUSS_LoadFP failed");
     }
-    if (RAM[0] == counter) fail(10, "loading the state did not restore RAM");
+    if (RAM[0] == counter) fail(11, "loading the state did not restore RAM");
     for (int i = 0; i < 10; i++) {
         const Frame replay = emulate();
-        if (replay.video != expected[i].video) fail(11, "replayed video differs");
+        if (replay.video != expected[i].video) fail(12, "replayed video differs");
     }
-    if (memcmp(ram.data(), RAM, 0x800) != 0) fail(12, "replayed RAM differs");
+    if (memcmp(ram.data(), RAM, 0x800) != 0) fail(13, "replayed RAM differs");
 
     FCEUI_CloseGame();
     FCEUI_Kill();
